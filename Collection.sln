@@ -1,9 +1,11 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 16
-VisualStudioVersion = 16.0.30611.23
+# Visual Studio Version 18
+VisualStudioVersion = 18.13.12503.80 stable
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Collection", "Collection.csproj", "{34D678B8-7BE2-445A-8144-887408F72619}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CollectionLibrary", "CollectionLibrary.csproj", "{34D678B8-7BE2-445A-8144-887408F72619}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CollectionTest", "..\CollectionTest\CollectionTest.csproj", "{9292CE02-D18E-4AEB-AF2D-96D9DB35B7BA}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -15,6 +17,10 @@ Global
 		{34D678B8-7BE2-445A-8144-887408F72619}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{34D678B8-7BE2-445A-8144-887408F72619}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{34D678B8-7BE2-445A-8144-887408F72619}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9292CE02-D18E-4AEB-AF2D-96D9DB35B7BA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9292CE02-D18E-4AEB-AF2D-96D9DB35B7BA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9292CE02-D18E-4AEB-AF2D-96D9DB35B7BA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9292CE02-D18E-4AEB-AF2D-96D9DB35B7BA}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

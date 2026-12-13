@@ -3,11 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 
-namespace Collection
+namespace CollectionLibrary
 {
 
     //IList<T>, ICollection<T>, IEnumerable<T>, IEnumerable, IList, ICollection, IReadOnlyList<T>, IReadOnlyCollection<T>
-    class PersistentCollection<T> : ICollection<T>, IEnumerator<T>, IList<T> //, IEnumerable, IList, ICollection
+    public class PersistentCollection<T> : ICollection<T>, IEnumerator<T>, IList<T> //, IEnumerable, IList, ICollection
     {
         // Create a collection of values that is actually a file
         // Need to consider locking as read and writes may conflict
@@ -43,16 +43,16 @@ namespace Collection
 
         #region Fields
 
-        string _path = "";
-        string _name = "PersistentCollection";
+        private string _path = "";
+        private string _name = "PersistentCollection";
         // Lets assume we will add the extension automatically but filename is not correct 
 
-        readonly object _lockObject = new Object();
-        UInt16 _size;
-        UInt16 _pointer;
-        UInt16 _data = 4;
-        int _cursor;
-        private bool disposedValue;
+        private readonly object _lockObject = new Object();
+        private UInt16 _size;
+        private UInt16 _pointer;
+        private UInt16 _data = 4;
+        private int _cursor = -1;
+        private bool _disposedValue;
 
         #endregion
         #region Constructors
@@ -493,7 +493,7 @@ namespace Collection
         {
             if ((index >= 0) && (index < _size))
             {
-                Write(_path, _name, index, item);
+                Create(_path, _name, index, item);
             }
             else
             {
@@ -503,12 +503,14 @@ namespace Collection
 
         bool IEnumerator.MoveNext()
         {
-            bool moved = false;
-            if (_cursor < _size)
+            if (_cursor + 1 < _size)
             {
-                moved = true;
+                _cursor++;
+                return true;
             }
-            return (moved);
+
+            _cursor = _size;
+            return false;
         }
 
         void IEnumerator.Reset()
@@ -548,7 +550,10 @@ namespace Collection
 
         IEnumerator<T> IEnumerable<T>.GetEnumerator()
         {
-            throw new NotImplementedException();
+            for (int cursor = 0; cursor < _size; cursor++)
+            {
+                yield return ((T)Convert.ChangeType(Read(_path, _name, cursor), typeof(T)));
+            }
         }
 
         public IEnumerator GetEnumerator()
@@ -560,36 +565,6 @@ namespace Collection
                 yield return (Read(_path, _name, cursor));
             }
         }
-
-        protected virtual void Dispose(bool disposing)
-        {
-            if (!disposedValue)
-            {
-                if (disposing)
-                {
-                    // TODO: dispose managed state (managed objects)
-                }
-
-                // TODO: free unmanaged resources (unmanaged objects) and override finalize
-                // TODO: set large fields to null
-                disposedValue = true;
-            }
-        }
-
-        // // TODO: override finalize only if 'Dispose(bool disposing)' has code to free unmanaged resources
-        // ~PersistentQueue()
-        // {
-        //     // Do not change this code. Put clean-up code in 'Dispose(bool disposing)' method
-        //     Dispose(disposing: false);
-        // }
-
-        void IDisposable.Dispose()
-        {
-            // Do not change this code. Put clean-up code in 'Dispose(bool disposing)' method
-            Dispose(disposing: true);
-            GC.SuppressFinalize(this);
-        }
-
 
         public int IndexOf(T item)
         {
@@ -629,6 +604,18 @@ namespace Collection
 
         #endregion
         #region Private
+
+        // General methods
+        // Open - 
+        // Reset -
+        // Close -
+        //
+        // Data methods (CRUD) 
+        //
+        // Create -
+        // Read -
+        // Update -
+        // Delete -
 
         private void Open(string path, string filename, bool reset)
         {
@@ -672,38 +659,22 @@ namespace Collection
 
         }
 
-        private object Read(string path, string filename, int index)
+        private void Close()
         {
-            object data = null;
-            lock (_lockObject)
+            string filenamePath = System.IO.Path.Combine(_path, _name);
+            if (File.Exists(filenamePath + ".bin") == true)
             {
-
-                Type ParameterType = typeof(T);
-                string filenamePath = System.IO.Path.Combine(path, filename);
-                // Need to search the index file
-
-                BinaryReader indexReader = new BinaryReader(new FileStream(filenamePath + ".idx", FileMode.Open));
-                BinaryReader binaryReader = new BinaryReader(new FileStream(filenamePath + ".bin", FileMode.Open));
-                indexReader.BaseStream.Seek(index * 4, SeekOrigin.Begin);                               // Get the pointer from the index file
-                UInt16 pointer = indexReader.ReadUInt16();                                              // Reader the pointer from the index file
-                binaryReader.BaseStream.Seek(_data + pointer, SeekOrigin.Begin);                                // Move to the correct location in the data file
-
-                byte flag = binaryReader.ReadByte();
-                if (ParameterType == typeof(string))
+                // Need to delete both data and index
+                File.Delete(filenamePath + ".bin");
+                // Assumption here is the index also exists
+                if (File.Exists(filenamePath + ".idx") == true)
                 {
-                    data = binaryReader.ReadString();
+                    File.Delete(filenamePath + ".idx");
                 }
-                else
-                {
-                    data = default(T);
-                }
-                binaryReader.Close();
-                indexReader.Close();
             }
-            return (data);
         }
 
-        private void Write(string path, string filename, int index, object item)
+        private void Create(string path, string filename, int index, object item)
         {
             lock (_lockObject)
             {
@@ -743,8 +714,10 @@ namespace Collection
                 binaryWriter = new BinaryWriter(new FileStream(filenamePath + ".bin", FileMode.OpenOrCreate));
                 binaryWriter.Seek(0, SeekOrigin.Begin);                         // Move to start of the file
                 _size++;
+                UInt16 newPointer = _pointer;
                 binaryWriter.Write(_size);                                      // Write the size
-                binaryWriter.Write((UInt16)(_pointer + offset));               // Write the pointer
+                _pointer = (UInt16)(_pointer + offset);
+                binaryWriter.Write(_pointer);                                  // Write the pointer
                 binaryWriter.Close();
 
                 // need to insert the pointer as a new entry in the index
@@ -767,12 +740,176 @@ namespace Collection
                 }
                 position = (UInt16)(index * 4);
                 indexWriter.Seek(position, SeekOrigin.Begin);                        // Move to location of the index
-                indexWriter.Write(_pointer);
+                indexWriter.Write(newPointer);
                 indexWriter.Write((UInt16)offset);
                 indexWriter.Close();
                 indexReader.Close();
                 stream.Close();
             }
+        }
+
+        private object Read(string path, string filename, int index)
+        {
+            object data = null;
+            lock (_lockObject)
+            {
+
+                Type ParameterType = typeof(T);
+                string filenamePath = System.IO.Path.Combine(path, filename);
+                // Need to search the index file
+
+                BinaryReader indexReader = new BinaryReader(new FileStream(filenamePath + ".idx", FileMode.Open));
+                BinaryReader binaryReader = new BinaryReader(new FileStream(filenamePath + ".bin", FileMode.Open));
+                indexReader.BaseStream.Seek(index * 4, SeekOrigin.Begin);                               // Get the pointer from the index file
+                UInt16 pointer = indexReader.ReadUInt16();                                              // Reader the pointer from the index file
+                binaryReader.BaseStream.Seek(_data + pointer, SeekOrigin.Begin);                                // Move to the correct location in the data file
+
+                byte flag = binaryReader.ReadByte();
+                if (ParameterType == typeof(string))
+                {
+                    data = binaryReader.ReadString();
+                }
+                else
+                {
+                    data = default(T);
+                }
+                binaryReader.Close();
+                indexReader.Close();
+            }
+            return (data);
+        }
+
+        public void Update(string path, string filename, int index, object item)
+        {
+            lock (_lockObject)
+            {
+                if ((index < 0) || (index >= _size))
+                {
+                    throw new IndexOutOfRangeException();
+                }
+
+                string filenamePath = System.IO.Path.Combine(path, filename);
+                Type parameterType = typeof(T);
+                UInt16 pointer;
+                UInt16 offset;
+                using (BinaryReader indexReader = new BinaryReader(new FileStream(filenamePath + ".idx", FileMode.Open)))
+                {
+                    indexReader.BaseStream.Seek(index * 4, SeekOrigin.Begin);
+                    pointer = indexReader.ReadUInt16();
+                    offset = indexReader.ReadUInt16();
+                }
+
+                int length = 1;
+                if (parameterType == typeof(string))
+                {
+                    int valueLength = Convert.ToString(item).Length;
+                    length += LEB128.Size(valueLength) + valueLength;
+                }
+
+                using (BinaryWriter binaryWriter = new BinaryWriter(new FileStream(filenamePath + ".bin", FileMode.OpenOrCreate)))
+                {
+                    if (offset >= length)
+                    {
+                        binaryWriter.Seek(_data + pointer, SeekOrigin.Begin);
+                        binaryWriter.Write((byte)0);
+                        if (parameterType == typeof(string))
+                        {
+                            binaryWriter.Write(Convert.ToString(item));
+                        }
+                    }
+                    else
+                    {
+                        binaryWriter.Seek(_data + pointer, SeekOrigin.Begin);
+                        binaryWriter.Write((byte)2);
+
+                        UInt16 newPointer = _pointer;
+                        binaryWriter.Seek(0, SeekOrigin.Begin);
+                        _pointer = (UInt16)(_pointer + length);
+                        binaryWriter.Write(_size);
+                        binaryWriter.Write(_pointer);
+
+                        using (BinaryWriter indexWriter = new BinaryWriter(new FileStream(filenamePath + ".idx", FileMode.Open)))
+                        {
+                            indexWriter.Seek(index * 4, SeekOrigin.Begin);
+                            indexWriter.Write(newPointer);
+                        }
+
+                        binaryWriter.Seek(0, SeekOrigin.End);
+                        binaryWriter.Write((byte)0);
+                        if (parameterType == typeof(string))
+                        {
+                            binaryWriter.Write(Convert.ToString(item));
+                        }
+                    }
+                }
+            }
+        }
+
+        public void Delete(string path, string filename, int index)
+        {
+            lock (_lockObject)
+            {
+                if ((index < 0) || (index >= _size))
+                {
+                    throw new IndexOutOfRangeException();
+                }
+
+                string filenamePath = System.IO.Path.Combine(path, filename);
+                UInt16 pointer;
+                using (BinaryReader indexReader = new BinaryReader(new FileStream(filenamePath + ".idx", FileMode.Open)))
+                {
+                    indexReader.BaseStream.Seek(index * 4, SeekOrigin.Begin);
+                    pointer = indexReader.ReadUInt16();
+                }
+
+                _size--;
+                using (BinaryWriter binaryWriter = new BinaryWriter(new FileStream(filenamePath + ".bin", FileMode.OpenOrCreate)))
+                {
+                    binaryWriter.Seek(0, SeekOrigin.Begin);
+                    binaryWriter.Write(_size);
+                    binaryWriter.Seek(_data + pointer, SeekOrigin.Begin);
+                    binaryWriter.Write((byte)1);
+                }
+
+                using (FileStream stream = new FileStream(filenamePath + ".idx", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                using (BinaryReader indexReader = new BinaryReader(stream))
+                using (BinaryWriter indexWriter = new BinaryWriter(stream))
+                {
+                    for (int counter = index; counter < _size; counter++)
+                    {
+                        indexReader.BaseStream.Seek((counter + 1) * 4, SeekOrigin.Begin);
+                        UInt16 nextPointer = indexReader.ReadUInt16();
+                        UInt16 nextOffset = indexReader.ReadUInt16();
+                        indexWriter.Seek(counter * 4, SeekOrigin.Begin);
+                        indexWriter.Write(nextPointer);
+                        indexWriter.Write(nextOffset);
+                    }
+
+                    indexWriter.BaseStream.SetLength(_size * 4);
+                }
+            }
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!_disposedValue)
+            {
+                if (disposing)
+                {
+                    Close();
+                }
+                _disposedValue = true;
+            }
+        }
+
+        public void Dispose()
+        {
+            // A graceful shutdown disposes the list and deletes its persisted files.
+            // If the process or device fails unexpectedly, Dispose is not reached and
+            // the files remain available for the next instance to reload.
+            // Do not change this code. Put clean-up code in 'Dispose(bool disposing)' method
+            Dispose(true);
+            GC.SuppressFinalize(this);
         }
 
 
